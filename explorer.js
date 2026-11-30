@@ -10,8 +10,33 @@ function save(name,text,type){const url=URL.createObjectURL(new Blob([text],{typ
 function rows(){return A.range(data,$('start').value,$('end').value);}
 function longestRun(rs,threshold){let best=0,run=0,previous=null;for(const r of rs){const time=Date.parse(r.date+'T00:00:00Z');run=r.AQI>threshold?(previous!==null&&time-previous===86400000?run+1:1):0;best=Math.max(best,run);previous=time;}return best;}
 function bars(entries){const max=Math.max(0,...entries.map(r=>r.value||0));return entries.map(r=>`<div class="bar-row"><span>${esc(r.label)}</span><div class="bar-track"><div class="bar-fill" style="width:${max?(r.value||0)/max*100:0}%"></div></div><strong>${fmt(r.value)}${r.suffix||''}</strong></div>`).join('')||'<p class="empty">No observations in this range.</p>';}
-function lineChart(rs,key,n){if(!rs.length)return '<p class="empty">Choose a date range containing observations.</p>';const w=1100,h=270,p=44,vals=rs.map(r=>r[key]),avg=A.rolling(rs,key,n),max=Math.max(1,...vals.filter(A.finite)),x=i=>p+i/Math.max(1,rs.length-1)*(w-2*p),y=v=>h-p-v/max*(h-2*p);function path(values){let open=false;return values.map((v,i)=>{if(!A.finite(v)){open=false;return '';}const command=open?'L':'M';open=true;return `${command}${x(i).toFixed(1)},${y(v).toFixed(1)}`;}).join(' ');}return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Daily ${esc(key)} and trailing mean, ${rs[0].date} through ${rs.at(-1).date}. Detailed observations appear in the table.">${[0,.25,.5,.75,1].map(f=>`<line class="gridline" x1="${p}" x2="${w-p}" y1="${y(max*f)}" y2="${y(max*f)}"/><text x="3" y="${y(max*f)+4}">${fmt(max*f)}</text>`).join('')}<path class="series" d="${path(vals)}"/>${n>1?`<path class="average" d="${path(avg)}"/>`:''}<text x="${p}" y="${h-10}">${rs[0].date}</text><text text-anchor="end" x="${w-p}" y="${h-10}">${rs.at(-1).date}</text></svg>`;}
+function lineChart(rs,key,n){if(!rs.length)return '<p class="empty">Choose a date range containing observations.</p>';const w=1100,h=270,p=44,vals=rs.map(r=>r[key]),avg=A.rolling(rs,key,n),max=Math.max(1,...vals.filter(A.finite)),x=i=>p+i/Math.max(1,rs.length-1)*(w-2*p),y=v=>h-p-v/max*(h-2*p);function path(values){let open=false;return values.map((v,i)=>{if(!A.finite(v)){open=false;return '';}const command=open?'L':'M';open=true;return `${command}${x(i).toFixed(1)},${y(v).toFixed(1)}`;}).join(' ');}return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Daily ${esc(key)} and trailing mean, ${rs[0].date} through ${rs.at(-1).date}. Detailed observations appear in the table.">${[0,.25,.5,.75,1].map(f=>`<line class="gridline" x1="${p}" x2="${w-p}" y1="${y(max*f)}" y2="${y(max*f)}"/><text x="3" y="${y(max*f)+4}">${fmt(max*f)}</text>`).join('')}<path class="series" style="opacity:${n>1?.35:1};stroke-width:1.5" d="${path(vals)}"/>${n>1?`<path class="average" d="${path(avg)}"/>`:''}${rs.map((row,i)=>i>0 && i<rs.length-1 && rs.length>700 && row.date.endsWith("-01-01") && i/rs.length>.07 && i/rs.length<.93 ? `<text text-anchor="middle" x="${x(i)}" y="${h-10}">${row.date.slice(0,4)}</text>` : "").join("")}<text x="${p}" y="${h-10}">${rs[0].date}</text><text text-anchor="end" x="${w-p}" y="${h-10}">${rs.at(-1).date}</text></svg>`;}
+function renderCalendar(records, threshold) {
+  const months = new Map();
+  for (const row of records) {
+    if (!A.finite(row.AQI)) continue;
+    const key = row.date.slice(0, 7);
+    const cell = months.get(key) || { days: 0, above: 0 };
+    cell.days++;
+    if (row.AQI > threshold) cell.above++;
+    months.set(key, cell);
+  }
+  const years = [...new Set(records.map(row => row.date.slice(0, 4)))].sort();
+  const labels = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+  const colors = ['#e9f2f0','#c4dfd6','#85bbac','#397c70','#124b44'];
+  const body = years.map(year => '<tr><th scope="row">'+year+'</th>'+labels.map((label, i) => {
+    const cell = months.get(year+'-'+String(i+1).padStart(2,'0'));
+    if (!cell) return '<td>�</td>';
+    const level = Math.ceil(cell.above / cell.days * 4);
+    return '<td style="background:'+colors[level]+';color:'+(level>2?'white':'#123a33')+'" title="'+label+' '+year+': '+cell.above+' of '+cell.days+' days">'+cell.above+'</td>';
+  }).join('')+'</tr>').join('');
+  $('season-grid').innerHTML='<table aria-label="Days above AQI '+threshold+'"><thead><tr><th>Year</th>'+labels.map(m=>'<th scope="col">'+m+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table>';
+  const days = [...months.values()].reduce((sum,c)=>sum+c.days,0);
+  const above = [...months.values()].reduce((sum,c)=>sum+c.above,0);
+  $('season-summary').textContent = days ? above+' of '+days+' observed days exceeded AQI '+threshold+' ('+fmt(100*above/days)+'%).' : 'No observations in this range.';
+}
 function render(){const rs=rows(),key=$('metric').value,n=+$('rolling').value,threshold=+$('threshold').value,values=rs.map(r=>r[key]).filter(A.finite),count=rs.filter(r=>r.AQI>threshold).length;
+if ($('season-grid')) renderCalendar(rs, threshold);
 $('status').textContent=$('start').value>$('end').value?'Start date is after the end date. Choose a valid range.':`${rs.length} daily observations · ${key}${key==='AQI'?' index':' in source units'} · ${$('start').value||'first date'} to ${$('end').value||'last date'}`;
 $('metrics').innerHTML=[['Days in range',rs.length],['Mean '+key,fmt(A.mean(values))],['Median '+key,fmt(A.median(values))],['Highest '+key,fmt(values.length?Math.max(...values):null)]].map(([l,v])=>`<div class="metric"><strong>${v}</strong><span>${l}</span></div>`).join('');
 $('meanLegend').style.display=n>1?'':'none';$('trendTitle').textContent=`Daily ${key}${key==='AQI'?'':' · source units'}`;$('trend').innerHTML=lineChart(rs,key,n);$('thresholdLabel').textContent=threshold;$('exceedance').textContent=`${count} days · ${rs.length?fmt(count/rs.length*100):'0'}%`;$('streak').textContent=`Longest consecutive run above ${threshold}: ${longestRun(rs,threshold)} days.`;
