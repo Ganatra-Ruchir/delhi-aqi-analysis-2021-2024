@@ -25,14 +25,16 @@ jobs:
               names = {norm(k):k for k in reader.fieldnames}
               def col(*n):
                   return next((names[x] for x in n if x in names), None)
-              d,c,a = col('date','datetime'),col('city','cityname'),col('aqi','aqivalue','averageaqi','airqualityindex')
-              p,st = col('prominentpollutant','prominentpollutants','predominantpollutant'),col('nostation','stationsreported','numberofstations','stations','noofstations')
+              d,c,a = col('date','datetime'),col('city','cityname'),col('aqi','aqivalue','averageaqi','airqualityindex','indexvalue')
+              p,st = col('prominentpollutant','prominentpollutants','predominantpollutant'),col('nostation','nostations','stationsreported','numberofstations','stations','noofstations')
               if not all([d,c,a]): raise ValueError('Unrecognized source schema')
               values=[]
               for r in reader:
                   if str(r.get(c,'')).strip().lower()!='delhi':continue
                   try:
-                      dt=datetime.date.fromisoformat(r[d].strip()[:10])
+                      raw=r[d].strip()[:10]
+                      dt=next((datetime.datetime.strptime(raw,fmt).date() for fmt in ['%Y-%m-%d','%d-%m-%Y','%d/%m/%Y','%Y/%m/%d'] if re.fullmatch({'%Y-%m-%d':r'\d{4}-\d{2}-\d{2}','%d-%m-%Y':r'\d{2}-\d{2}-\d{4}','%d/%m/%Y':r'\d{2}/\d{2}/\d{4}','%Y/%m/%d':r'\d{4}/\d{2}/\d{2}'}[fmt],raw)), None)
+                      if dt is None:continue
                       value=float(r[a])
                       if dt.year!=year or dt>datetime.date(2026,11,30) or not (0<=value<=500):continue
                   except (ValueError,TypeError):continue
