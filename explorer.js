@@ -39,7 +39,15 @@ function render(){const rs=rows(),key=$('metric').value,n=+$('rolling').value,th
 if ($('season-grid')) renderCalendar(rs, threshold);
 $('status').textContent=$('start').value>$('end').value?'Start date is after the end date. Choose a valid range.':`${rs.length} daily observations · ${key}${key==='AQI'?' index':' in source units'} · ${$('start').value||'first date'} to ${$('end').value||'last date'}`;
 $('metrics').innerHTML=[['Days in range',rs.length],['Mean '+key,fmt(A.mean(values))],['Median '+key,fmt(A.median(values))],['Highest '+key,fmt(values.length?Math.max(...values):null)]].map(([l,v])=>`<div class="metric"><strong>${v}</strong><span>${l}</span></div>`).join('');
-$('meanLegend').style.display=n>1?'':'none';$('trendTitle').textContent=`Daily ${key}${key==='AQI'?'':' · source units'}`;$('trend').innerHTML=lineChart(rs,key,n);$('thresholdLabel').textContent=threshold;$('exceedance').textContent=`${count} days · ${rs.length?fmt(count/rs.length*100):'0'}%`;$('streak').textContent=`Longest consecutive run above ${threshold}: ${longestRun(rs,threshold)} days.`;
+$('meanLegend').style.display=n>1?'':'none';$('trendTitle').textContent=`Daily ${key}${key==='AQI'?'':' · source units'}`;if ($('trendMeaning')) {
+  const monthly = A.groupMean(rs, row => row.date.slice(0,7), key).filter(row => A.finite(row.value));
+  const peak = monthly.reduce((best,row) => !best || row.value > best.value ? row : best, null);
+  $('trendTitle').textContent = key === 'AQI' ? 'When was Delhi’s air most polluted?' : key + ' levels over time';
+  const month = peak && new Date(peak.label+'-01T00:00:00Z').toLocaleString('en',{month:'long',year:'numeric',timeZone:'UTC'});
+  $('trendMeaning').textContent = peak ? month+' had the highest average in this selection: '+fmt(peak.value)+' '+(key==='AQI'?'AQI':'in source units')+' across '+peak.count+' recorded '+(peak.count===1?'day':'days')+'.'+(key==='AQI'?' Higher AQI means worse air.':'') : 'No readings for the selected dates.';
+  $('meanLegend').innerHTML='<i class="orange"></i>'+n+'-day average';
+}
+$('trend').innerHTML=lineChart(rs,key,n);$('thresholdLabel').textContent=threshold;$('exceedance').textContent=`${count} days · ${rs.length?fmt(count/rs.length*100):'0'}%`;$('streak').textContent=`Longest consecutive run above ${threshold}: ${longestRun(rs,threshold)} days.`;
 const cats=['Good','Satisfactory','Moderate','Poor','Very poor','Severe'];$('categories').innerHTML=bars(cats.map(label=>({label,value:rs.filter(r=>A.category(r.AQI)===label).length,suffix:' days'})));
 const months=A.groupMean(rs,r=>r.date.slice(5,7),key).map(r=>({...r,label:new Date(Date.UTC(2024,+r.label-1,1)).toLocaleString('en',{month:'short',timeZone:'UTC'})}));$('monthly').innerHTML=bars(months);
 const years=A.groupMean(rs,r=>r.date.slice(0,4),key);$('yearly').innerHTML=bars(years.map(r=>({...r,label:r.label+' · '+r.count+' days'})));$('yearNote').textContent=years.length>1?'Compare like periods: a partial winter and a full year have different seasonal coverage.':'Expand the range to compare more years.';
