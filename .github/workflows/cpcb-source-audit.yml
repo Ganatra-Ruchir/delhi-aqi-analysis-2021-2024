@@ -15,12 +15,12 @@ jobs:
         run: |
           python - <<'PY'
           import csv, io, urllib.request, json, re, datetime
-          for year in [2025, 2026]:
-              url = f'https://raw.githubusercontent.com/urbanemissionsinfo/AQI_bulletins/main/data/Processed/AllIndiaBulletins_{year}.csv'
+          for year, filename in [(2025,'AllIndiaBulletins_Master2025.csv'),(2025,'AllIndiaBulletinsMaster2025_openrefined.csv'),(2026,'AllIndiaBulletins_2026.csv')]:
+              url = f'https://raw.githubusercontent.com/urbanemissionsinfo/AQI_bulletins/main/data/Processed/{filename}'
               with urllib.request.urlopen(url, timeout=60) as response:
                   txt = response.read().decode('utf-8-sig')
               reader = csv.DictReader(io.StringIO(txt))
-              print('HEADER', year, reader.fieldnames)
+              print('HEADER', year, filename, reader.fieldnames)
               norm = lambda v: re.sub('[^a-z0-9]', '', str(v).lower())
               names = {norm(k):k for k in reader.fieldnames}
               def col(*n):
@@ -39,6 +39,6 @@ jobs:
                       if dt.year!=year or dt>datetime.date(2026,11,30) or not (0<=value<=500):continue
                   except (ValueError,TypeError):continue
                   values.append([dt.isoformat(),value,r.get(p),r.get(st)])
-              print('CPCB_DELHI_'+str(year)+'='+json.dumps(values,separators=(',',':')))
+              print('CPCB_DELHI_'+str(year)+'_'+filename+'='+json.dumps(values,separators=(',',':')))
               print('OBSERVED',year,len(values),len(set(x[0] for x in values)))
           PY
